@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Route planner">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<title>Route planner: A321neo and 737</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e6edf1;--panel:#f6f9fb;--ink:#12263a;--mute:#566b7d;--line:#c3d1da;--acc:#0b6e99;--onacc:#fff;--warn:#b8431f;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1c27;--panel:#16283a;--ink:#e3edf3;--mute:#92a8b8;--line:#2b4156;--acc:#4fb3dd;--onacc:#07202e;--warn:#ff9a73;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1c27;--panel:#16283a;--ink:#e3edf3;--mute:#92a8b8;--line:#2b4156;--acc:#4fb3dd;--onacc:#07202e;--warn:#ff9a73;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Barlow,system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:26px;font-weight:600;margin:0 0 4px}
+p.sub{margin:0 0 20px;color:var(--mute)}
+label{display:block;font-weight:500;margin:0 0 4px}
+input{width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:end;margin-bottom:16px}
+.swap{padding:11px 12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;font:inherit;cursor:pointer}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-bottom:20px}
+.seg button{font:inherit;padding:10px 4px;border:0;background:var(--panel);color:var(--ink);cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--acc);color:var(--onacc);font-weight:600}
+.strip{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--acc);border-radius:6px;padding:14px}
+.strip h2{font-size:15px;font-weight:600;margin:0 0 8px;color:var(--mute)}
+pre{margin:0 0 12px;font:500 15px/1.5 "IBM Plex Mono",ui-monospace,monospace;white-space:pre-wrap;word-break:break-word}
+.copy{font:inherit;font-weight:600;padding:9px 14px;border:0;border-radius:6px;background:var(--acc);color:var(--onacc);cursor:pointer}
+dl{margin:18px 0 0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px}
+dt{color:var(--mute)}dd{margin:0;font-weight:500;text-align:right}
+.note{margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:15px}
+.warn{border-color:var(--warn);color:var(--warn)}
+.err{color:var(--warn);margin:0 0 12px}
+small{display:block;margin-top:20px;color:var(--mute)}
+input,select{font-size:16px}
+.ctl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}.ctl label{display:inline;margin:0}select{font:inherit;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+.ap{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;margin-bottom:12px}.ap div{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}.ap b{font:500 15px "IBM Plex Mono",ui-monospace,monospace}
+.log{margin:0;padding-left:20px;max-height:220px;overflow:auto}#cp{margin-top:16px}
+</style>
+</head>
+<body>
+<main>
+<h1>Route planner</h1>
+<p class="sub">Pick an aircraft and two airports. Get a route you can paste, with level, time and fuel.</p>
+
+<div class="row">
+<div><label for="from">From</label><input id="from" list="ap" value="VIDP" autocomplete="off" autocapitalize="characters"></div>
+<button class="swap" id="swap" aria-label="Swap airports" type="button">⇄</button>
+<div><label for="to">To</label><input id="to" list="ap" value="VISR" autocomplete="off" autocapitalize="characters"></div>
+</div>
+<datalist id="ap"></datalist>
+
+<div class="seg" id="seg" role="group" aria-label="Aircraft"></div>
+
+<p class="err" id="err" hidden></p>
+<section id="out" class="strip" hidden aria-live="polite">
+<h2 id="hdr"></h2>
+<pre id="route"></pre>
+<button class="copy" id="copy" type="button">Copy route</button>
+<dl id="stats"></dl>
+<div id="notes"></div>
+<div class="ctl"><button class="copy" id="cpstart" type="button">Start copilot flight</button><label>Speed <select id="spd"><option value="60">60×</option><option value="120" selected>120×</option><option value="300">300×</option></select></label><button class="swap" id="cpstop" type="button">Stop</button></div>
+</section>
+<section id="cp" class="strip" hidden><h2>Copilot: autopilot control</h2><div id="ap" class="ap"></div><ol id="log" class="log" aria-live="polite"></ol></section>
+<small>Planning estimates only. Check altitudes, fuel and procedures against your sim’s charts.</small>
+</main>
+<script>
+var A=[["VIDP","DEL","Delhi",28.5665,77.1031],["VABB","BOM","Mumbai",19.0887,72.8679],["VOBL","BLR","Bengaluru",13.1979,77.7063],["VOMM","MAA","Chennai",12.99,80.1693],["VECC","CCU","Kolkata",22.6547,88.4467],["VOHS","HYD","Hyderabad",17.2403,78.4294],["VAAH","AMD","Ahmedabad",23.0772,72.6347],["VOCI","COK","Kochi",10.152,76.4019],["VOGO","GOI","Goa Dabolim",15.3808,73.8314],["VOGA","GOX","Goa Mopa",15.7443,73.8643],["VIJP","JAI","Jaipur",26.8242,75.8122],["VILK","LKO","Lucknow",26.7606,80.8893],["VEGT","GAU","Guwahati",26.1061,91.5859],["VISR","SXR","Srinagar",33.9871,74.7742],["VIAR","ATQ","Amritsar",31.7096,74.7973],["VIJU","IXJ","Jammu",32.6891,74.8374],["VILH","IXL","Leh",34.1359,77.5465],["VICG","IXC","Chandigarh",30.6735,76.7885],["VIBN","VNS","Varanasi",25.4524,82.8593],["VAPO","PNQ","Pune",18.5821,73.9197],["VANP","NAG","Nagpur",21.0922,79.0472],["VEPT","PAT","Patna",25.5913,85.088],["VOTV","TRV","Thiruvananthapuram",8.4821,76.9201],["VOCB","CJB","Coimbatore",11.03,77.0434],["VEBS","BBI","Bhubaneswar",20.2444,85.8178],["VABP","BHO","Bhopal",23.2875,77.3374],["VAID","IDR","Indore",22.7218,75.8011],["OMDB","DXB","Dubai",25.2528,55.3644],["OTHH","DOH","Doha",25.2731,51.6081],["VTBS","BKK","Bangkok",13.69,100.7501],["WSSS","SIN","Singapore",1.3644,103.9915],["EGLL","LHR","London Heathrow",51.47,-0.4543],["VNKT","KTM","Kathmandu",27.6966,85.3591],["VCBI","CMB","Colombo",7.1808,79.8841]];
+var P=[{n:"A321neo",burn:2350,rng:3500,cap:390,app:"135 to 145 kt"},{n:"737-800",burn:2500,rng:2900,cap:370,app:"140 to 150 kt"},{n:"737 MAX 8",burn:2300,rng:3500,cap:370,app:"138 to 148 kt"}];
+var KNOWN={"VIDP-VISR":"VIDP IGINO W31E BOKAD W30E PK W34 BIKUX VISR"};
+var TIPS={VISR:"Srinagar sits in a valley ringed by high terrain, and fog is common in winter. Brief the approach and fly the published path.",VILH:"Leh is at about 10,700 ft with high terrain all around. Expect poor climb and landing performance, especially for an A321 or 737.",VNKT:"Kathmandu is surrounded by mountains. Fly the published approach and keep terrain clearance in mind."};
+var cur=0,$=function(i){return document.getElementById(i)};
+var dl=$("ap");A.forEach(function(a){var o=document.createElement("option");o.value=a[0];o.label=a[1]+" · "+a[2];dl.appendChild(o)});
+var seg=$("seg");P.forEach(function(p,i){var b=document.createElement("button");b.type="button";b.textContent=p.n;b.setAttribute("aria-pressed",i===cur);b.onclick=function(){cur=i;[].forEach.call(seg.children,function(c,j){c.setAttribute("aria-pressed",j===i)});go()};seg.appendChild(b)});
+function find(q){q=q.trim().toUpperCase();if(!q)return null;return A.filter(function(a){return a[0]===q||a[1]===q})[0]||A.filter(function(a){return a[2].toUpperCase().indexOf(q)>-1})[0]||null}
+var R=Math.PI/180;
+function dist(a,b){var d=Math.sin((b[3]-a[3])*R/2),e=Math.sin((b[4]-a[4])*R/2);var h=d*d+Math.cos(a[3]*R)*Math.cos(b[3]*R)*e*e;return 2*3440.065*Math.asin(Math.sqrt(h))}
+function brg(a,b){var y=Math.sin((b[4]-a[4])*R)*Math.cos(b[3]*R),x=Math.cos(a[3]*R)*Math.sin(b[3]*R)-Math.sin(a[3]*R)*Math.cos(b[3]*R)*Math.cos((b[4]-a[4])*R);return(Math.atan2(y,x)/R+360)%360}
+function fl(d,t,cap){var f=[[120,150],[250,240],[400,300],[700,340],[1200,360],[1e9,380]].filter(function(r){return d<r[0]})[0][1];var east=t<180,k=f/10;if((k%2===1)!==east)f+=10;while(f>cap)f-=20;return f}
+function hm(h){var m=Math.round(h*60);return Math.floor(m/60)+" h "+("0"+m%60).slice(-2)+" min"}
+function r100(x){return Math.round(x/100)*100}
+function go(){var a=find($("from").value),b=find($("to").value),err=$("err"),out=$("out");
+if(!a||!b||a===b){out.hidden=true;err.hidden=false;err.textContent=!a||!b?"Airport not found. Use a 4-letter ICAO or 3-letter IATA code, like VABB or BOM.":"Pick two different airports.";return}
+err.hidden=true;out.hidden=false;var p=P[cur],d=dist(a,b),t=brg(a,b),f=fl(d,t,p.cap),h=d/430+0.3;
+PL={p:p,d:d,f:f,b:b};var trip=h*p.burn,tot=r100(trip*1.05+p.burn+200);
+var key=a[0]+"-"+b[0],route=KNOWN[key],known=!!route;if(!route)route=a[0]+" DCT "+b[0];
+$("hdr").textContent=a[2]+" → "+b[2]+" · "+p.n;$("route").textContent=route;
+var rows=[["Distance",Math.round(d)+" nm"],["Track",Math.round(t)+"°"],["Cruise altitude","FL"+f+" ("+(f*100).toLocaleString("en-US")+" ft)"],["Cruise speed","M0.78 (about 450 kt TAS)"],["Climb","250 kt to 10,000 ft, then 280 kt / M0.78"],["Top of descent","about "+Math.round(Math.min(f*0.3,d*0.6))+" nm from "+b[0]],["Descent","280 kt / M0.78, 250 kt below 10,000 ft"],["Final approach",p.app],["Flight time",hm(h)],["Trip fuel",r100(trip)+" kg"],["Loaded fuel",tot+" kg"]];
+$("stats").innerHTML=rows.map(function(r){return"<dt>"+r[0]+"</dt><dd>"+r[1]+"</dd>"}).join("");
+var n="";if(!known)n+='<div class="note">No airway route on file for this pair, so this is direct. Add airways from your sim’s own planner or <a href="https://flightplandatabase.com" target="_blank" rel="noopener">flightplandatabase.com</a>.</div>';
+if(d>p.rng*0.9)n+='<div class="note warn">This is near or beyond the '+p.n+' range of about '+p.rng+' nm. Pick a closer destination.</div>';
+[a,b].forEach(function(x){if(TIPS[x[0]])n+='<div class="note warn">'+x[2]+": "+TIPS[x[0]]+"</div>"});
+$("notes").innerHTML=n}
+$("copy").onclick=function(){var t=$("route").textContent,b=this;function ok(){b.textContent="Copied";setTimeout(function(){b.textContent="Copy route"},1500)}
+try{navigator.clipboard.writeText(t).then(ok,fb)}catch(e){fb()}
+function fb(){var s=window.getSelection(),r=document.createRange();r.selectNodeContents($("route"));s.removeAllRanges();s.addRange(r);b.textContent="Selected: press copy"}};
+$("swap").onclick=function(){var f=$("from").value;$("from").value=$("to").value;$("to").value=f;go()};
+["from","to"].forEach(function(i){$(i).addEventListener("input",go);$(i).addEventListener("change",go)});
+var PL=null,S=null,tm=null;
+function fmt(n){return Math.round(n).toLocaleString("en-US")}
+function say(m){var li=document.createElement("li");li.textContent=m;$("log").insertBefore(li,$("log").firstChild)}
+function paint(){var s=S,cl=s.ph==="Climb",cr=s.ph==="Cruise",de=s.ph==="Descent",end=s.ph==="Landed";
+var altT=cl||cr?"FL"+s.cr/100:de?(s.alt>3000?"3,000 ft":"0 ft"):"-";
+var spdT=cr?"M0.78":cl?(s.alt<10000?"250 kt":"280 kt"):de?(s.alt>10000?"280 kt":s.alt>3000?"250 kt":Math.round(s.vapp)+" kt"):"-";
+var vsT=cl?"+"+fmt(s.vs):de?fmt(s.vs):cr?"0":"-";
+var rows=[["Phase",s.ph],["Autopilot",s.ap&&!end?"ON · NAV":"OFF"],["Altitude",fmt(s.alt)+" ft"],["Speed",cr?"M0.78":fmt(s.ias)+" kt"],["Distance to go",fmt(Math.max(0,s.rem))+" nm"],["V/S",fmt(s.vs)+" fpm"],["AP altitude",altT],["AP speed",spdT],["AP V/S",vsT]];
+$("ap").innerHTML=rows.map(function(r){return"<div><span>"+r[0]+"</span><b>"+r[1]+"</b></div>"}).join("")}
+function tick(){var s=S,dt=+$("spd").value*0.25/60,gs;s.mins+=dt;
+function once(k,m){if(!s.m[k]){s.m[k]=1;say(m)}}
+if(s.ph==="Takeoff"){s.ias=Math.min(150,s.ias+dt*150);gs=s.ias;s.rem-=gs/60*dt;if(s.ias>=150){once("r","Rotate. Positive rate, gear up.");s.ph="Climb"}}
+else if(s.ph==="Climb"){s.vs=s.alt<25000?2200:1500;s.alt=Math.min(s.cr,s.alt+s.vs*dt);s.ias=s.alt<10000?250:280;gs=s.alt<10000?250:s.alt<25000?340:430;s.rem-=gs/60*dt;s.ap=true;
+if(s.alt>=1500)once("ap","Autopilot on. NAV and V/S set, climb to FL"+s.cr/100+".");
+if(s.alt>=10000)once("10","Passing 10,000. Landing lights off, speed 280 kt.");
+if(s.alt>=s.cr){s.ph="Cruise";s.vs=0;once("lv","Level at FL"+s.cr/100+". Altitude hold, cruise M0.78.")}
+else if(s.rem<=s.tod)s.ph="Descent"}
+else if(s.ph==="Cruise"){gs=430;s.ias=280;s.rem-=gs/60*dt;if(s.rem<=s.tod)s.ph="Descent"}
+else if(s.ph==="Descent"){once("tod","Top of descent. Setting altitude 3,000, V/S about minus 1,800, speed 280 kt.");
+var tg=Math.min(s.alt,Math.max(0,s.rem*330));s.vs=-(s.alt-tg)/dt;s.alt=tg;
+s.ias=s.alt>10000?280:s.alt>3000?250:250-(3000-s.alt)/3000*(250-s.vapp);gs=s.ias*(1+s.alt/70000);s.rem-=gs/60*dt;
+if(s.alt<10000)once("d10","Passing 10,000. Speed 250 kt.");
+if(s.alt<3000)once("app","Approach. Flaps and gear down, landing checklist.");
+if(s.rem<=0){s.ph="Landed";s.alt=0;s.vs=0;s.ias=0;s.ap=false;say("Touchdown. Autopilot off, spoilers, reverse thrust.");paint();clearInterval(tm);return}}
+paint()}
+$("cpstart").onclick=function(){if(!PL)return;clearInterval(tm);var p=PL.p;S={rem:PL.d,alt:0,ias:0,vs:0,mins:0,ph:"Takeoff",cr:PL.f*100,tod:Math.min(PL.f*0.3,PL.d*0.6),vapp:parseInt(p.app),m:{},ap:false};
+$("log").innerHTML="";$("cp").hidden=false;say("Before takeoff checks complete. Cleared for takeoff to "+PL.b[2]+".");paint();tm=setInterval(tick,250)};
+$("cpstop").onclick=function(){clearInterval(tm);if(S){S.ap=false;say("Stopped. You have control.");paint()}};
+go();
+</script>
+</body>
+</html>
